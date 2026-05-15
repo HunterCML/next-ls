@@ -3,6 +3,8 @@ defmodule NextLS.Runtime do
   use GenServer
 
   @env Mix.env()
+  @loopback_epmd_address ~c"127.0.0.1"
+  @loopback_distribution_config "inet_dist_use_interface {127,0,0,1}"
   defguardp is_ready(state) when is_map_key(state, :node)
 
   def start_link(opts) do
@@ -150,6 +152,7 @@ defmodule NextLS.Runtime do
             {~c"BINDIR", false},
             {~c"RELEASE_ROOT", false},
             {~c"RELEASE_SYS_CONFIG", false},
+            {~c"ERL_EPMD_ADDRESS", @loopback_epmd_address},
             {~c"PATH", String.to_charlist(new_path)}
           ] ++
             if mix_home do
@@ -165,11 +168,7 @@ defmodule NextLS.Runtime do
 
         args =
           [elixir_exe] ++
-            if @env == :test do
-              ["--erl", "-kernel prevent_overlapping_partitions false"]
-            else
-              []
-            end ++
+            ["--erl", "-kernel #{Enum.join(kernel_configs(), " ")}"] ++
             [
               "--no-halt",
               "--sname",
@@ -287,6 +286,16 @@ defmodule NextLS.Runtime do
         NextLS.Logger.error(logger, "Either failed to find the private cmd wrapper script")
 
         {:stop, :failed_to_boot}
+    end
+  end
+
+  defp kernel_configs do
+    configs = [@loopback_distribution_config]
+
+    if @env == :test do
+      configs ++ ["prevent_overlapping_partitions false"]
+    else
+      configs
     end
   end
 
